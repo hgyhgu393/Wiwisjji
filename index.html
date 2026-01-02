@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TAN V1 PRO</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600&display=swap');
+        
+        body, html { 
+            margin: 0; padding: 0; width: 100%; height: 100%; 
+            background: #020617; font-family: 'Kanit', sans-serif; color: white; 
+            overflow: hidden;
+        }
+
+        /* Iframe หน้าเว็บจริง (ซ่อนไว้ก่อน) */
+        iframe { 
+            position: absolute; inset: 0; width: 100%; height: 100%; 
+            border: none; display: none; z-index: 100; background: white; 
+        }
+
+        /* พื้นหลังหน้า Builder */
+        #builder { 
+            height: 100vh; display: flex; align-items: center; justify-content: center; 
+            background: radial-gradient(circle at top right, #1e1b4b, #020617);
+        }
+
+        .card { 
+            background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(20px); 
+            padding: 40px; border-radius: 40px; border: 1px solid rgba(255,255,255,0.1); 
+            width: 90%; max-width: 400px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+        }
+
+        input { 
+            width: 100%; padding: 16px; margin-bottom: 12px; border-radius: 20px; 
+            border: 1px solid #334155; background: rgba(0,0,0,0.3); color: #60a5fa; 
+            outline: none; transition: 0.3s; font-size: 14px;
+        }
+
+        input:focus { border-color: #3b82f6; box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.1); }
+
+        button { 
+            width: 100%; padding: 16px; background: #2563eb; color: white; 
+            border: none; border-radius: 20px; font-weight: 600; cursor: pointer; 
+            transition: 0.3s; margin-top: 10px;
+        }
+
+        button:hover { background: #1d4ed8; transform: translateY(-2px); }
+        button:active { transform: translateY(0); scale: 0.98; }
+
+        /* ส่วนแสดงผลเมื่อสร้างสำเร็จ */
+        .success-box { 
+            text-align: center; animation: slideUp 0.5s ease-out; 
+        }
+
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <iframe id="site-display"></iframe>
+
+    <div id="builder">
+        <div class="card" id="main-card">
+            <h2 class="text-3xl font-bold mb-8 text-center italic tracking-tighter text-blue-500">TAN V1</h2>
+            
+            <div id="form-container">
+                <input type="text" id="site-name" placeholder="ตั้งชื่อโปรเจกต์">
+                <input type="text" id="github-url" placeholder="ลิงก์ GitHub (.html)">
+                <div class="text-[10px] text-gray-500 mb-2 ml-2">หรือเลือกไฟล์ตรงๆ</div>
+                <input type="file" id="file-input" accept=".html" class="border-none bg-transparent !p-0">
+                <button id="build-btn" onclick="processBuild()">สร้างลิงก์เว็บไซต์</button>
+            </div>
+
+            <div id="success-container" class="success-box hidden">
+                <div class="w-16 h-16 bg-green-500/20 text-green-500 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl">✓</div>
+                <h3 class="text-xl font-bold mb-2">สำเร็จแล้ว!</h3>
+                <p class="text-gray-400 text-xs mb-6 text-balance">เราคัดลอกลิงก์ให้แทนเรียบร้อยแล้ว ส่งให้เพื่อนได้เลย</p>
+                <input type="text" id="final-link" readonly class="text-center text-blue-400 cursor-pointer" onclick="this.select(); document.execCommand('copy');">
+                <button onclick="location.reload()" class="bg-slate-800 text-gray-400 text-sm mt-4">สร้างใหม่อีกอัน</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ใส่ข้อมูล Firebase ของแทน
+        const firebaseConfig = {
+            apiKey: "AIzaSyDQpHKXdc1cnV0l6eSV76hc7FIJjoqSDY8",
+            authDomain: "tanv1-742ba.firebaseapp.com",
+            databaseURL: "https://tanv1-742ba-default-rtdb.firebaseio.com",
+            projectId: "tanv1-742ba",
+            storageBucket: "tanv1-742ba.firebasestorage.app",
+            messagingSenderId: "220945222266",
+            appId: "1:220945222266:web:d1fa2ffd8b897c919389c3"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        // ตรวจสอบว่าเป็นการเข้าดูเว็บ (View Mode) หรือไม่
+        const urlParams = new URLSearchParams(window.location.search);
+        const viewId = urlParams.get('view');
+
+        if(viewId) {
+            document.getElementById('builder').remove();
+            const frame = document.getElementById('site-display');
+            
+            db.ref('user_sites/' + viewId).once('value', (snapshot) => {
+                if(snapshot.exists()) {
+                    frame.srcdoc = snapshot.val().content;
+                    frame.style.display = 'block';
+                } else {
+                    document.body.innerHTML = "<div class='h-full flex items-center justify-center text-gray-500'>ไม่พบหน้าเว็บนี้</div>";
+                }
+            });
+        }
+
+        // ฟังก์ชันสร้างเว็บไซต์
+        async function processBuild() {
+            const nameInput = document.getElementById('site-name').value;
+            const ghInput = document.getElementById('github-url').value;
+            const fileInput = document.getElementById('file-input').files[0];
+            const buildBtn = document.getElementById('build-btn');
+            let htmlContent = "";
+
+            if(!nameInput) return alert("แทนลืมตั้งชื่อเว็บครับ!");
+
+            buildBtn.innerText = "กำลังสร้าง...";
+            buildBtn.disabled = true;
+
+            // ดึงโค้ดจาก GitHub ถ้ามี
+            if(ghInput) {
+                let rawUrl = ghInput.replace("github.com", "raw.githubusercontent.com").replace("/blob/", "/");
+                try {
+                    const response = await fetch(rawUrl);
+                    htmlContent = await response.text();
+                } catch(e) { console.error("GitHub Fetch Error"); }
+            }
+
+            const saveData = (content) => {
+                const siteId = 'site_' + Date.now();
+                db.ref('user_sites/' + siteId).set({
+                    name: nameInput,
+                    content: content,
+                    created_at: Date.now()
+                }).then(() => {
+                    const finalLink = window.location.origin + "/?view=" + siteId;
+                    
+                    // เปลี่ยนหน้า UI แบบเนียนๆ ไม่ใช้ Alert
+                    document.getElementById('form-container').classList.add('hidden');
+                    const successArea = document.getElementById('success-container');
+                    const linkInput = document.getElementById('final-link');
+                    
+                    successArea.classList.remove('hidden');
+                    linkInput.value = finalLink;
+
+                    // คัดลอกลิงก์ให้อัตโนมัติ
+                    navigator.clipboard.writeText(finalLink);
+                });
+            };
+
+            if(fileInput) {
+                const reader = new FileReader();
+                reader.onload = (e) => saveData(e.target.result);
+                reader.readAsText(fileInput);
+            } else if(htmlContent) {
+                saveData(htmlContent);
+            } else {
+                alert("กรุณาเลือกไฟล์หรือใส่ลิงก์ GitHub ก่อนนะ!");
+                buildBtn.innerText = "สร้างลิงก์เว็บไซต์";
+                buildBtn.disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>
